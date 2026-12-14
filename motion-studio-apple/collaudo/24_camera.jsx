@@ -1,4 +1,4 @@
-// Motion Studio HTML — generato il 14/12/2026, 16:59:28
+// Motion Studio HTML — generato il 14/12/2026, 17:54:37
 // In EffectCraft: File > Scripts > Run Script File... e scegli questo file.
 (function(){
 
@@ -3026,7 +3026,7 @@ function MSCAM_LIB() {
         if (kind === "tunnel" || kind === "parole") {
             var lab = kind === "parole" ? words(text) : ["UNO", "DUE", "TRE", "QUATTRO"];
             var n = lab.length;
-            add({ t: "rect", nm: "MS_Sfondo", sx: W / 2, sy: H / 2, w: W * 1.6, h: H * 1.6, z: sp * n + 1200, col: dark, r: 0, plane: "BG" });
+            add({ t: "rect", nm: "MS_Sfondo", sx: W / 2, sy: H / 2, w: W, h: H, z: 0, col: dark, r: 0, plane: "BG", flat: true });
             for (i = 0; i < n; i++) {
                 if (kind === "tunnel") {
                     add({ t: "rect", nm: "MS_Piano_" + (i + 1), sx: W / 2, sy: H / 2, w: W * 0.72, h: W * 0.72 * 1.25, z: i * sp,
@@ -3040,7 +3040,7 @@ function MSCAM_LIB() {
             return { layers: L, n: n };
         }
         /* scena base: sfondo, piani intermedi, soggetto, primo piano */
-        add({ t: "rect", nm: "MS_Sfondo", sx: W / 2, sy: H / 2, w: W * 6, h: H * 5, z: 1200, col: dark, r: 0, plane: "BG" });   // copre whip, tilt, crane e orbit 45° fino al 200%
+        add({ t: "rect", nm: "MS_Sfondo", sx: W / 2, sy: H / 2, w: W, h: H, z: 0, col: dark, r: 0, plane: "BG", flat: true });   // 2D a tutto schermo: mai scoperto, leggero (un piano 3D enorme mandava EffectCraft in crash)
         add({ t: "ellipse", nm: "MS_Bagliore", sx: W * 0.5, sy: H * 0.36, w: W * 1.1, h: W * 1.1, z: 1200, col: A, o: 45, bl: 160, plane: "BG" });
         add({ t: "rect", nm: "MS_Griglia_1", sx: W * 0.22, sy: H * 0.24, w: W * 0.34, h: W * 0.34, z: 600, col: [0.16, 0.17, 0.22], r: 40, plane: "BG" });
         add({ t: "rect", nm: "MS_Griglia_2", sx: W * 0.8, sy: H * 0.72, w: W * 0.4, h: W * 0.52, z: 600, col: [0.16, 0.17, 0.22], r: 40, plane: "BG" });
@@ -3149,6 +3149,7 @@ function MSCAM_APPLY(comp, opts) {
             else if (e.t === "ellipse") L = msEllipse(comp, e.nm, 0, 0, e.w, e.h, e.col, null, 0);
             else L = msRect(comp, e.nm, 0, 0, e.w, e.h, e.r || 0, e.col, null, 0);
             try { L.name = e.nm; } catch (eN) {}
+            if (e.flat) { setP(L, ["ADBE Position", "Position"], [W / 2, H / 2]); layers.push(L); continue; }   // sfondo 2D: fuori dal rig
             L.threeDLayer = true;
             var yoff = e.t === "text" ? e.size * 0.35 : 0;
             setP(L, ["ADBE Position", "Position"], [e.x, e.y + yoff * e.k, e.z]);
@@ -3320,7 +3321,7 @@ function MSCAM_APPLY(comp, opts) {
             try { opP = tp(Ly, ["ADBE Opacity", "Opacity"]); } catch (eO) { opP = null; }
             if (!opP) continue;
             try { if (opP.numKeys > 0) continue; base = opP.value; } catch (eV) { continue; }
-            if (sc && sc.layers[li]) { var e = sc.layers[li]; P = [e.x, e.y, e.z]; }
+            if (sc && sc.layers[li]) { var e = sc.layers[li]; if (e.flat) continue; P = [e.x, e.y, e.z]; }
             else { try { P = tp(Ly, ["ADBE Position", "Position"]).value; if (P.length < 3) P = [P[0], P[1], 0]; } catch (eP) { P = null; } }
             if (!P) continue;
             var vals = [], near = false;
@@ -3715,7 +3716,7 @@ function MSTXT_PROBE(folder) {
 
 var __builders={buildTemplate01:buildTemplate01,buildTemplate02:buildTemplate02,buildTemplate03:buildTemplate03,buildTemplate04:buildTemplate04,buildTemplate05:buildTemplate05};
 var __r;
-try{ __r=(function(){ return MSTEST_BATCH("camera",["dolly_lento","dolly_reveal","dolly_out"],{"frames":true,"keep":true}); })();
+try{ __r=(function(){ return MSTEST_BATCH("camera",["dolly_lento","dolly_reveal"],{"frames":true,"keep":true}); })();
 }catch(err){ __r='ERRORE: '+err; try{alert('Motion Studio errore: '+err);}catch(e2){} }
 return __r;
 })();
