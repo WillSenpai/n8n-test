@@ -1,4 +1,4 @@
-// Motion Studio HTML — generato il 14/12/2026, 17:54:37
+// Motion Studio HTML — generato il 14/12/2026, 22:13:56
 // In EffectCraft: File > Scripts > Run Script File... e scegli questo file.
 (function(){
 
@@ -3059,8 +3059,55 @@ function MSCAM_LIB() {
         for (var j = 0; j < CATS.length; j++) if (CATS[j] === M[i].cat) seen = true;
         if (!seen) CATS.push(M[i].cat);
     }
+    /* ---- sequenze: piu' movimenti sullo stesso rig ----
+       step: { id, dur, intensity, curve, dir, when("dopo"|"insieme"), start }
+       Il primo passo e' assoluto (identico a un movimento singolo); i successivi
+       si sommano come DIFFERENZA dal loro stato iniziale, quindi ogni movimento
+       riparte da dove si trova la camera. Prima dell'inizio non contribuiscono,
+       dopo la fine restano fermi sul valore finale. zm si moltiplica. */
+    var KEYS = ["px", "py", "pz", "rx", "ry", "rz", "crx", "cry", "fo"];
+    function seqStarts(steps) {
+        var out = [], i, prevS = 0, prevE = 0, st, d;
+        for (i = 0; i < steps.length; i++) {
+            d = steps[i].dur || find(steps[i].id).dur;
+            if (steps[i].start != null && !isNaN(steps[i].start)) st = +steps[i].start;
+            else if (i === 0) st = 0;
+            else st = steps[i].when === "insieme" ? prevS : prevE;
+            out.push(st); prevS = st; prevE = st + d;
+        }
+        return out;
+    }
+    function seqDur(steps) {
+        var st = seqStarts(steps), e = 0, i;
+        for (i = 0; i < steps.length; i++) e = Math.max(e, st[i] + (steps[i].dur || find(steps[i].id).dur));
+        return e;
+    }
+    function stepOp(st, op) {
+        var o = op || {}, r = {}, k;
+        for (k in o) if (o.hasOwnProperty(k)) r[k] = o[k];
+        r.dur = st.dur || find(st.id).dur;
+        if (st.intensity != null) r.intensity = st.intensity;
+        if (st.curve != null) r.curve = st.curve;
+        if (st.dir != null) r.dir = st.dir;
+        return r;
+    }
+    function seq(steps, t, op, base, starts) {
+        var st = starts || seqStarts(steps), s = blank(), i, k, a, z, so, lt;
+        if (base) { for (k = 0; k < KEYS.length; k++) s[KEYS[k]] = base[KEYS[k]] || 0; s.zm = base.zm || 1; }
+        for (i = 0; i < steps.length; i++) {
+            so = stepOp(steps[i], op);
+            lt = cl(t - st[i], 0, so.dur);
+            a = state(steps[i].id, lt, so);
+            if (i === 0 && !base) { for (k = 0; k < KEYS.length; k++) s[KEYS[k]] += a[KEYS[k]]; s.zm *= a.zm; continue; }
+            z = state(steps[i].id, 0, so);
+            for (k = 0; k < KEYS.length; k++) s[KEYS[k]] += a[KEYS[k]] - z[KEYS[k]];
+            s.zm *= a.zm / (z.zm || 1);
+        }
+        return s;
+    }
     return { list: M, cats: CATS, curves: CURVES, find: find, state: state, curve: curve, dist: dist,
-             scene: scene, words: words, gap: SCENE_GAP, blank: blank };
+             scene: scene, words: words, gap: SCENE_GAP, blank: blank,
+             seq: seq, seqStarts: seqStarts, seqDur: seqDur, stepOp: stepOp, keys: KEYS };
 }
 function MSCAM_PROBE() {
     var R = [], comp = null;
@@ -3110,10 +3157,21 @@ function MSCAM_PROBE() {
     return "MS3D:" + R.join(";");
 }
 function MSCAM_APPLY(comp, opts) {
-    var C = MSCAM_LIB(), o = opts || {}, m = C.find(o.id), rep = [];
+    var C = MSCAM_LIB(), o = opts || {}, rep = [], i, k;
+    /* passi: lista di movimenti (sequenza) o il singolo movimento di sempre */
+    var steps = [], rawSteps = (o.steps && o.steps.length) ? o.steps :
+        [{ id: o.id, dur: o.dur, intensity: o.intensity, curve: o.curve, dir: o.dir }], skipped = 0;
+    for (i = 0; i < rawSteps.length; i++) {
+        var stp = rawSteps[i], sm = C.find(stp.id);
+        if (i > 0 && sm.scene !== "base") { skipped++; continue; }   // i fly-through dispongono i layer: solo come primo passo
+        steps.push({ id: sm.id, dur: stp.dur || sm.dur, intensity: stp.intensity, curve: stp.curve, dir: stp.dir,
+                     when: stp.when, start: stp.start });
+    }
+    var m = C.find(steps[0].id), starts = C.seqStarts(steps);
     var demo = o.scene !== "sel";
-    var fps = o.fps || 30, dur = o.dur || m.dur;
-    var i, k;
+    var fps = o.fps || 30, dur = C.seqDur(steps);
+    var needDof = false, whip = false;
+    for (i = 0; i < steps.length; i++) { var mi = C.find(steps[i].id); if (mi.needs === "dof") needDof = true; if (mi.cv === "picco") whip = true; }
     function tp(layer, names) { try { return safeProp(layer.property("ADBE Transform Group"), names); } catch (e) { return null; } }
     function setP(layer, names, v) { var p = tp(layer, names); if (p) { try { p.setValue(v); return p; } catch (e) {} } return null; }
     function is3dCapable(l) {
@@ -3122,7 +3180,7 @@ function MSCAM_APPLY(comp, opts) {
         return true;
     }
     if (demo) {
-        try { comp = app.project.items.addComp("MS_Camera_" + m.n.replace(/[^A-Za-z0-9]+/g, "_"), 1080, 1920, 1.0,
+        try { comp = app.project.items.addComp("MS_Camera_" + (steps.length > 1 ? "Sequenza" : m.n).replace(/[^A-Za-z0-9]+/g, "_"), 1080, 1920, 1.0,
                   Math.max(5, Math.ceil(dur + 1.5)), fps); } catch (e0) {}
         try { comp.openInViewer(); } catch (e1) {}
     }
@@ -3133,11 +3191,64 @@ function MSCAM_APPLY(comp, opts) {
     if (!demo) { try { t0 = comp.time; } catch (eT) { t0 = 0; } }
     /* camera: prima di tutto, cosi' leggiamo lo zoom reale (= distanza D) */
     var D = C.dist(o.focal, W), zoomOK = false, cam = null, co = null, zprop = null;
-    cam = comp.layers.addCamera("MS_Camera", [cx, cy]);
+    /* riapplicazione sulla stessa comp: sostituisce la camera Motion Studio precedente
+       e lascia i layer alla profondita' gia' assegnata (niente doppia compensazione) */
+    var hadRig = false, cont = false, base = null;
+    /* Continua dall'indicatore: riusa il rig a un nodo esistente e prosegue dal suo stato a t0 */
+    if (!demo && o.existing === "continue") {
+        var oc = null, opn = null, orn = null;
+        for (var ci = 1; ci <= comp.numLayers; ci++) {
+            var cl2 = null; try { cl2 = comp.layer(ci); } catch (eCl) { cl2 = null; }
+            if (!cl2) continue;
+            if (cl2.name === "MS_Camera") oc = cl2; else if (cl2.name === "MS_Cam_Posizione") opn = cl2; else if (cl2.name === "MS_Cam_Rotazione") orn = cl2;
+        }
+        var okRig = false;
+        try { okRig = !!(oc && opn && orn && oc.parent === orn && oc.autoOrient === AutoOrientType.NO_AUTO_ORIENT); } catch (eOk) { okRig = false; }
+        if (okRig) {
+            try {
+                var cpv = tp(oc, ["ADBE Position", "Position"]).value, Dc = -(cpv.length > 2 ? cpv[2] : 0);
+                var ocOpt = null; try { ocOpt = oc.property("ADBE Camera Options Group") || oc.property("Camera Options"); } catch (eCo) {}
+                var at = function (pr, def) { try { return pr ? pr.valueAtTime(t0, false) : def; } catch (eA) { return def; } };
+                var pv0 = at(tp(opn, ["ADBE Position", "Position"]), [cx, cy, 0]);
+                var zp0 = safeProp(ocOpt, ["ADBE Camera Zoom", "Zoom"]), fp0 = safeProp(ocOpt, ["ADBE Camera Focus Distance", "Focus Distance"]);
+                base = { px: pv0[0] - cx, py: pv0[1] - cy, pz: pv0.length > 2 ? pv0[2] : 0,
+                         rx: at(tp(orn, ["ADBE Rotate X", "X Rotation"]), 0), ry: at(tp(orn, ["ADBE Rotate Y", "Y Rotation"]), 0),
+                         rz: at(tp(orn, ["ADBE Rotate Z", "Rotation", "Z Rotation"]), 0),
+                         crx: at(tp(oc, ["ADBE Rotate X", "X Rotation"]), 0), cry: at(tp(oc, ["ADBE Rotate Y", "Y Rotation"]), 0),
+                         zm: Dc > 0 ? at(zp0, Dc) / Dc : 1, fo: 0 };
+                if (fp0 && Dc > 0) { var fv = at(fp0, 0); if (fv > 0) base.fo = fv - Dc + base.pz; }
+                if (Dc > 0) {
+                    /* togli le chiavi del rig da t0 in poi: il nuovo movimento le sostituisce */
+                    var rigProps = [tp(opn, ["ADBE Position", "Position"]), tp(orn, ["ADBE Rotate X", "X Rotation"]),
+                        tp(orn, ["ADBE Rotate Y", "Y Rotation"]), tp(orn, ["ADBE Rotate Z", "Rotation", "Z Rotation"]),
+                        tp(oc, ["ADBE Rotate X", "X Rotation"]), tp(oc, ["ADBE Rotate Y", "Y Rotation"]), zp0, fp0];
+                    var eps = 0.5 / fps;
+                    for (var rp = 0; rp < rigProps.length; rp++) {
+                        var pr = rigProps[rp]; if (!pr) continue;
+                        for (var kk = pr.numKeys; kk >= 1; kk--) if (pr.keyTime(kk) >= t0 - eps) pr.removeKey(kk);
+                    }
+                    cont = true; cam = oc; D = Dc;
+                }
+            } catch (eCont) { cont = false; base = null; }
+        }
+        rep.push(cont ? "camera proseguita da " + (Math.round(t0 * 100) / 100) + " s" :
+                 (okRig ? "la camera esistente non si puo' proseguire qui: sostituita" : "nessuna camera da proseguire: ne creo una nuova"));
+    }
+    if (!demo && !cont) {
+        for (var ri = comp.numLayers; ri >= 1; ri--) {
+            var rl = null; try { rl = comp.layer(ri); } catch (eRl) { rl = null; }
+            if (rl && (rl.name === "MS_Camera" || rl.name === "MS_Cam_Posizione" || rl.name === "MS_Cam_Rotazione")) {
+                try { rl.remove(); hadRig = true; } catch (eRm) {}
+            }
+        }
+        if (hadRig) rep.push("camera precedente sostituita");
+    }
+    if (!cont) cam = comp.layers.addCamera("MS_Camera", [cx, cy]);
     try { co = cam.property("ADBE Camera Options Group") || cam.property("Camera Options"); } catch (e2) {}
     zprop = safeProp(co, ["ADBE Camera Zoom", "Zoom"]);
-    if (zprop) { try { zprop.setValue(D); zoomOK = Math.abs(zprop.value - D) < 0.5; } catch (e3) {} }
-    if (!zoomOK) { try { if (zprop && zprop.value > 1) D = zprop.value; } catch (e4) {} }
+    if (cont) zoomOK = !!zprop;
+    else if (zprop) { try { zprop.setValue(D); zoomOK = Math.abs(zprop.value - D) < 0.5; } catch (e3) {} }
+    if (!zoomOK && !cont) { try { if (zprop && zprop.value > 1) D = zprop.value; } catch (e4) {} }
     rep.push("zoom " + Math.round(D) + (zoomOK ? "" : " (non modificabile)"));
     /* layer della scena */
     var layers = [], sc = null;
@@ -3161,14 +3272,14 @@ function MSCAM_APPLY(comp, opts) {
         try { cam.moveToBeginning(); } catch (eM) {}
     } else {
         var sel = msSel(comp, false);
-        for (i = 0; i < sel.length; i++) if (sel[i] !== cam && is3dCapable(sel[i])) layers.push(sel[i]);
-        if (!layers.length) for (i = 1; i <= comp.numLayers; i++) { var ly = comp.layer(i); if (ly !== cam && is3dCapable(ly)) layers.push(ly); }
+        for (i = 0; i < sel.length; i++) if (sel[i] !== cam && is3dCapable(sel[i]) && String(sel[i].name).indexOf("MS_Cam") !== 0) layers.push(sel[i]);
+        if (!layers.length) for (i = 1; i <= comp.numLayers; i++) { var ly = comp.layer(i); if (ly !== cam && is3dCapable(ly) && String(ly.name).indexOf("MS_Cam") !== 0) layers.push(ly); }
         /* profondita' automatica: in alto nella pila = vicino. Compensazione (D+z)/D. */
         var nL = layers.length, spread = (m.scene === "base") ? 1550 : C.gap * Math.max(1, nL - 1);
         for (i = 0; i < nL; i++) {
             var lay = layers[i], was3D = false;
             try { was3D = lay.threeDLayer; } catch (e5) {}
-            if (was3D && !o.autoDepth) continue;
+            if (was3D && (!o.autoDepth || hadRig || cont)) continue;   // gia' sistemato da un'applicazione precedente
             try { lay.threeDLayer = true; } catch (e6) { continue; }
             var z = 0;
             if (o.autoDepth && nL > 1) {
@@ -3183,18 +3294,20 @@ function MSCAM_APPLY(comp, opts) {
     }
     /* stato per fotogramma */
     var nFr = Math.max(1, Math.round(dur * fps)), S = [];
-    var op = { dur: dur, intensity: o.intensity, curve: o.curve, dir: o.dir, focal: o.focal, W: W, H: H,
-               n: sc ? sc.n : Math.max(2, layers.length) };
+    var op = { focal: o.focal, W: W, H: H, n: sc ? sc.n : Math.max(2, layers.length) };
+    if (cont) op.focal = D / W * 36;   // stessa distanza della camera esistente
     for (k = 0; k <= nFr; k++) {
-        var s = C.state(m.id, k / fps, op);
+        var s = C.seq(steps, k / fps, op, base, starts);
         s.pz0 = s.pz;
         if (!zoomOK && s.zm !== 1) { s.pz += D * (1 - 1 / s.zm); s.zm = 1; }  // niente zoom: dolly equivalente sul soggetto
         S.push(s);
     }
-    function varies(key) { for (var q = 1; q < S.length; q++) if (Math.abs(S[q][key] - S[0][key]) > 1e-4) return true; return false; }
+    function varies(key) { if (cont) return true;   // proseguendo, ogni proprieta' del rig riparte da t0
+        for (var q = 1; q < S.length; q++) if (Math.abs(S[q][key] - S[0][key]) > 1e-4) return true; return false; }
     /* rig a due null + camera a un nodo */
     var rig = false, pos = null, rot = null;
-    try {
+    if (cont) { pos = opn; rot = orn; rig = true; }
+    else try {
         pos = comp.layers.addNull(); pos.name = "MS_Cam_Posizione"; pos.threeDLayer = true;
         rot = comp.layers.addNull(); rot.name = "MS_Cam_Rotazione"; rot.threeDLayer = true;
         setP(pos, ["ADBE Position", "Position"], [cx, cy, 0]);
@@ -3243,7 +3356,7 @@ function MSCAM_APPLY(comp, opts) {
         return setKeys(prop, vals, tol == null ? 0.25 : tol);
     }
     if (rig) {
-        rep.push("rig 2 null + camera 1 nodo");
+        rep.push(cont ? "rig esistente" : "rig 2 null + camera 1 nodo");
         if (varies("px") || varies("py") || varies("pz"))
             bake(tp(pos, ["ADBE Position", "Position"]), function (s) { return [cx + s.px, cy + s.py, s.pz]; });
         if (varies("rx")) bake(tp(rot, ["ADBE Rotate X", "X Rotation"]), function (s) { return s.rx; }, 0.02);
@@ -3277,7 +3390,7 @@ function MSCAM_APPLY(comp, opts) {
     }
     if (zoomOK && varies("zm")) bake(zprop, function (s) { return D * s.zm; });
     /* profondita' di campo */
-    if (o.dof || m.needs === "dof") {
+    if (o.dof || needDof) {
         var dofOK = false;
         try {
             safeSet(co, ["ADBE Camera Depth of Field", "Depth of Field"], 1);
@@ -3292,7 +3405,7 @@ function MSCAM_APPLY(comp, opts) {
     if (o.mb) {
         var mbOK = false;
         try { comp.motionBlur = true; mbOK = true; } catch (eC) {}
-        try { comp.shutterAngle = (m.cv === "picco") ? 270 : 180; } catch (eS) {}
+        try { comp.shutterAngle = whip ? 270 : 180; } catch (eS) {}
         for (i = 0; i < layers.length; i++) { try { layers[i].motionBlur = true; } catch (eL) { mbOK = false; } }
         rep.push(mbOK ? "motion blur" : "motion blur non disponibile");
     }
@@ -3340,8 +3453,15 @@ function MSCAM_APPLY(comp, opts) {
         try { for (k = 1; k <= props[i].numKeys; k++) props[i].setInterpolationTypeAtKey(k, KeyframeInterpolationType.LINEAR); } catch (eI) {}
     }
     if (o.out) { o.out.comp = comp; o.out.cam = cam; o.out.pos = pos; o.out.rot = rot; o.out.D = D; o.out.rig = rig;
-                 o.out.zoomOK = zoomOK; o.out.layers = layers; o.out.t0 = t0; o.out.op = op; }   // usato dal collaudo
-    return m.n + " — " + rep.join(", ") + ", " + (nFr + 1) + " fotogrammi";
+                 o.out.zoomOK = zoomOK; o.out.layers = layers; o.out.t0 = t0; o.out.op = op;
+                 o.out.steps = steps; o.out.starts = starts; o.out.base = base; o.out.cont = cont; o.out.dur = dur; }   // usato dal collaudo
+    if (skipped) rep.push(skipped + " fly-through ignorati (solo come primo movimento)");
+    var title = m.n;
+    if (steps.length > 1) {
+        var nm = []; for (i = 0; i < steps.length; i++) nm.push(C.find(steps[i].id).n);
+        title = "Sequenza di " + steps.length + " movimenti (" + nm.join(" → ") + "), " + (Math.round(dur * 100) / 100) + " s";
+    }
+    return title + " — " + rep.join(", ") + ", " + (nFr + 1) + " fotogrammi";
 }
 
 function MSTEST_BATCH(kind, names, opts) {
@@ -3555,16 +3675,35 @@ function MSTEST_BATCH(kind, names, opts) {
         var Z = D * s.zm;
         return [cx + q[0] * Z / q[2], cy + q[1] * Z / q[2]];
     }
-    function testCam(id) {
-        var C = MSCAM_LIB(), m = C.find(id), errs = [], warns = [], out = {}, res = "";
-        var copt = o.camOpts || {};
+    /* spec: id di un movimento, oppure { n, steps:[...] } (sequenza) o
+       { n, first:{id,...}, at: secondi, steps:[...] } (prosegue una camera esistente) */
+    function testCam(spec) {
+        var C = MSCAM_LIB(), isObj = typeof spec === "object" && spec, errs = [], warns = [], out = {}, res = "";
+        var m = C.find(isObj ? (spec.first ? spec.first.id : spec.steps[0].id) : spec), label = isObj ? spec.n : m.n;
+        var copt = o.camOpts || {}, comp0 = null, firstOut = {};
         var ao = { id: m.id, fps: 30, focal: copt.focal || 35, intensity: copt.intensity, dir: copt.dir, curve: copt.curve,
                    mb: copt.mb !== false, dof: !!copt.dof, scene: "demo", text: "MOTION STUDIO", accent: [0, 0.443, 0.89], out: out };
-        try { res = MSCAM_APPLY(null, ao); } catch (eA) { errs.push("eccezione in applicazione: " + eA); }
+        if (isObj && spec.steps) ao.steps = spec.steps;
+        if (isObj && spec.first) {
+            /* comp con un testo, prima camera, poi si prosegue dall'indicatore */
+            try {
+                comp0 = app.project.items.addComp("MST_Continua", 1080, 1920, 1.0, 10, 30);
+                var tl = msText(comp0, "CONTINUA", 0, 0, 160, [1, 1, 1], true);
+                try { tl.name = "MS_Titolo"; } catch (eTn) {}
+                tg(tl, ["ADBE Position", "Position"]).setValue([540, 960]);
+                MSCAM_APPLY(comp0, { id: spec.first.id, dur: spec.first.dur, fps: 30, focal: 35, scene: "sel", autoDepth: true, out: firstOut });
+                try { comp0.time = spec.at; } catch (eTm) { warns.push("indicatore del tempo non spostabile: prosegue da 0"); }
+                ao.scene = "sel"; ao.existing = "continue"; ao.autoDepth = true; ao.mb = false;
+                res = MSCAM_APPLY(comp0, ao);
+            } catch (eC0) { errs.push("eccezione in applicazione: " + eC0); }
+            if (!out.cont) errs.push("la camera non e' stata proseguita: " + res);
+        } else {
+            try { res = MSCAM_APPLY(null, ao); } catch (eA) { errs.push("eccezione in applicazione: " + eA); }
+        }
         var comp = out.comp;
-        if (!comp) { verdict("camera", m.n, errs.length ? errs : ["comp non creata: " + res], warns, ""); return; }
-        try { comp.name = "MST_Camera_" + safeName(m.n); } catch (eNm) {}
-        var W = comp.width, H = comp.height, cx = W / 2, cy = H / 2, D = out.D, dur = out.op.dur;
+        if (!comp) { verdict("camera", label, errs.length ? errs : ["comp non creata: " + res], warns, ""); return; }
+        try { comp.name = "MST_Camera_" + safeName(label); } catch (eNm) {}
+        var W = comp.width, H = comp.height, cx = W / 2, cy = H / 2, D = out.D, dur = out.dur, T0 = out.t0 || 0;
         var cam = out.cam, pos = out.pos, rot = out.rot;
         if (out.rig) {
             try { if (cam.parent !== rot) errs.push("camera non figlia del null rotazione"); } catch (eP) { warns.push("parent camera non leggibile"); }
@@ -3589,28 +3728,37 @@ function MSTEST_BATCH(kind, names, opts) {
         var exprDead = 0, tms = [], maxR = 0, worstR = "", maxP = 0, worstP = "", nP = 0, nFr = Math.round(dur * 30);
         var pf = {}; pf[0] = 1; pf[Math.round(nFr * 0.25)] = 1; pf[Math.round(nFr * 0.5)] = 1; pf[Math.round(nFr * 0.75)] = 1; pf[nFr] = 1;
         for (var fr = 0; fr <= nFr; fr++) tms.push(fr / 30);   // valori del rig a ogni fotogramma, proiezione in 5 punti
+        /* proseguendo: prima dell'indicatore il rig deve restare quello della prima camera */
+        if (out.cont && T0 > 0) {
+            var nPre = Math.round(T0 * 30), fs = { dur: spec.first.dur || C.find(spec.first.id).dur, W: W, H: H, focal: 35 };
+            for (var pk = 0; pk < nPre; pk++) {
+                var tp0 = pk / 30, s0 = C.state(spec.first.id, tp0, fs);
+                var dpre = diff(vat(tg(pos, ["ADBE Position", "Position"]), tp0), [cx + s0.px, cy + s0.py, s0.pz]);
+                if (dpre > 0.6 && dpre > maxR) { maxR = dpre; worstR = "prima camera alterata t=" + f2(tp0); }
+            }
+        }
         for (var k = 0; k < tms.length; k++) {
-            var t = Math.round(tms[k] * 30) / 30, s = C.state(m.id, t, out.op);
+            var t = Math.round(tms[k] * 30) / 30, s = C.seq(out.steps, t, out.op, out.base, out.starts);
             if (!out.zoomOK && s.zm !== 1) { s.pz += D * (1 - 1 / s.zm); s.zm = 1; }
             var chk = [];
             if (out.rig) {
-                chk.push(["posizione rig", vat(tg(pos, ["ADBE Position", "Position"]), t), [cx + s.px, cy + s.py, s.pz], 0.6]);
-                chk.push(["rotazione X rig", vat(tg(rot, ["ADBE Rotate X", "X Rotation"]), t), s.rx, 0.05]);
-                chk.push(["rotazione Y rig", vat(tg(rot, ["ADBE Rotate Y", "Y Rotation"]), t), s.ry, 0.05]);
-                chk.push(["rotazione Z rig", vat(tg(rot, ["ADBE Rotate Z", "Rotation", "Z Rotation"]), t), s.rz, 0.05]);
-                chk.push(["tilt camera", vat(tg(cam, ["ADBE Rotate X", "X Rotation"]), t), s.crx, 0.05]);
-                chk.push(["pan camera", vat(tg(cam, ["ADBE Rotate Y", "Y Rotation"]), t), s.cry, 0.05]);
+                chk.push(["posizione rig", vat(tg(pos, ["ADBE Position", "Position"]), T0 + t), [cx + s.px, cy + s.py, s.pz], 0.6]);
+                chk.push(["rotazione X rig", vat(tg(rot, ["ADBE Rotate X", "X Rotation"]), T0 + t), s.rx, 0.05]);
+                chk.push(["rotazione Y rig", vat(tg(rot, ["ADBE Rotate Y", "Y Rotation"]), T0 + t), s.ry, 0.05]);
+                chk.push(["rotazione Z rig", vat(tg(rot, ["ADBE Rotate Z", "Rotation", "Z Rotation"]), T0 + t), s.rz, 0.05]);
+                chk.push(["tilt camera", vat(tg(cam, ["ADBE Rotate X", "X Rotation"]), T0 + t), s.crx, 0.05]);
+                chk.push(["pan camera", vat(tg(cam, ["ADBE Rotate Y", "Y Rotation"]), T0 + t), s.cry, 0.05]);
             } else {
                 var wv = rotv([0, 0, -D], s.rx, s.ry, s.rz);
-                chk.push(["posizione camera", vat(tg(cam, ["ADBE Position", "Position"]), t), [cx + s.px + wv[0], cy + s.py + wv[1], s.pz + wv[2]], 0.6]);
+                chk.push(["posizione camera", vat(tg(cam, ["ADBE Position", "Position"]), T0 + t), [cx + s.px + wv[0], cy + s.py + wv[1], s.pz + wv[2]], 0.6]);
             }
-            if (zp && out.zoomOK) chk.push(["zoom", vat(zp, t), D * s.zm, 0.6]);
+            if (zp && out.zoomOK) chk.push(["zoom", vat(zp, T0 + t), D * s.zm, 0.6]);
             for (var c = 0; c < chk.length; c++) {
                 var dd = diff(chk[c][1], chk[c][2]);
                 if (dd > chk[c][3] && dd > maxR) { maxR = dd; worstR = chk[c][0] + " t=" + f2(t) + " letto " + f2(chk[c][1]) + " atteso " + f2(chk[c][2]); }
             }
             for (var pi = 0; pi < probes.length && pf[k]; pi++) {
-                var exp = project(s, D, W, H, probes[pi].P), got = vat(probes[pi].prop, t);
+                var exp = project(s, D, W, H, probes[pi].P), got = vat(probes[pi].prop, T0 + t);
                 if (!exp || !got) continue;
                 if (diff(got, probes[pi].st) < 1e-6) { exprDead++; continue; }   // espressione non valutata: valore statico
                 nP++;
@@ -3622,20 +3770,23 @@ function MSTEST_BATCH(kind, names, opts) {
         if (probes.length && !nP) warns.push("proiezione non verificabile: EffectCraft non ha valutato l'espressione toComp" + (exprDead ? "" : " (nessun valore)"));
         if (maxP > 3) errs.push("PREVIEW DIVERSA da EffectCraft di " + f2(maxP) + " px: " + worstP);
         if (ao.mb) { try { if (!comp.motionBlur) warns.push("motion blur comp non attivo"); } catch (eMb) {} }
-        if (m.needs === "dof" || ao.dof) {
+        var anyDof = false; for (var sd = 0; sd < out.steps.length; sd++) if (C.find(out.steps[sd].id).needs === "dof") anyDof = true;
+        if (anyDof || ao.dof) {
             var fp = safeProp(co, ["ADBE Camera Focus Distance", "Focus Distance"]);
             if (!fp) warns.push("distanza di fuoco non disponibile");
-            else { var fe = D - C.state(m.id, dur, out.op).pz + C.state(m.id, dur, out.op).fo, fg = vat(fp, dur);
+            else { var sEnd = C.seq(out.steps, dur, out.op, out.base, out.starts), fe = D - sEnd.pz + sEnd.fo, fg = vat(fp, T0 + dur);
                 if (diff(fg, fe) > 1) errs.push("fuoco letto " + f2(fg) + " atteso " + f2(fe)); }
         }
-        var info = (out.rig ? "rig 2 null + camera 1 nodo" : "fallback 2 nodi") + ", zoom " + Math.round(D) + (out.zoomOK ? "" : " (fisso)") +
+        var info = (out.steps.length > 1 ? out.steps.length + " movimenti in " + f2(dur) + " s, " : "") + (out.cont ? "proseguita da " + f2(T0) + " s, " : "") +
+                   (out.rig ? "rig 2 null + camera 1 nodo" : "fallback 2 nodi") + ", zoom " + Math.round(D) + (out.zoomOK ? "" : " (fisso)") +
                    (nP ? ", proiezione max " + f2(maxP) + " px su " + nP + " punti" : "") +
                    (/keyframe \d+ invece di \d+/.test(String(res)) ? ", " + String(res).match(/keyframe \d+ invece di \d+/)[0] : "") +
                    ", rig controllato su " + tms.length + " fotogrammi";
-        shot(comp, Math.min(0.1, comp.duration - 0.04), "camera_" + safeName(m.id) + "_inizio");
-        shot(comp, Math.min(out.t0 + dur * 0.5, comp.duration - 0.04), "camera_" + safeName(m.id) + "_meta");
-        shot(comp, Math.min(out.t0 + dur, comp.duration - 0.04), "camera_" + safeName(m.id) + "_fine");
-        verdict("camera", m.n, errs, warns, info);
+        var sn = safeName(isObj ? label : m.id);
+        shot(comp, Math.min(T0 + 0.1, comp.duration - 0.04), "camera_" + sn + "_inizio");
+        shot(comp, Math.min(T0 + dur * 0.5, comp.duration - 0.04), "camera_" + sn + "_meta");
+        shot(comp, Math.min(T0 + dur, comp.duration - 0.04), "camera_" + sn + "_fine");
+        verdict("camera", label, errs, warns, info);
         park(comp);
     }
 
@@ -3643,7 +3794,7 @@ function MSTEST_BATCH(kind, names, opts) {
     try { app.beginUndoGroup("Motion Studio collaudo"); undo = true; } catch (eU) {}
     for (var i = 0; i < names.length; i++) {
         try { if (kind === "testo") testText(names[i]); else testCam(names[i]); }
-        catch (eT) { koN++; line("KO " + kind + " | " + names[i] + " | eccezione nel collaudo: " + eT); }
+        catch (eT) { koN++; line("KO " + kind + " | " + (typeof names[i] === "object" ? names[i].n : names[i]) + " | eccezione nel collaudo: " + eT); }
     }
     try { if (undo) app.endUndoGroup(); } catch (eU2) {}
     var secs = Math.round((new Date().getTime() - t00) / 100) / 10;

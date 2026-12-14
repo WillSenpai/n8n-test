@@ -82,6 +82,22 @@ MS_Cam_Posizione (null 3D)   ← dolly, truck, pedestal: spostamento px / py / p
 - **Zone sicure**: TikTok / Reels / Shorts. Sono ingombri indicativi dell'interfaccia delle app, utili per tenere il soggetto fuori da pulsanti e didascalie.
 - **Stato del rig in tempo reale** sotto la preview: posizione, rotazioni, zoom, fuoco.
 
+## 4b. Sequenze e "Continua"
+
+**Sequenza.** Nella sezione Camera 3D, la card *Sequenza* raccoglie più movimenti per la stessa camera.
+- **+ Aggiungi alla sequenza** prende il movimento scelto con durata, intensità, curva e direzione correnti.
+- Ogni passo dopo il primo parte **Dopo** (alla fine del precedente) o **Insieme** (con il precedente, e i movimenti si sommano: es. Floating sopra un Dolly).
+- Ogni movimento riparte da dove si trova la camera: il motore somma la *differenza* di ogni passo dal suo stato iniziale (`MSCAM_LIB().seq`), quindi non ci sono scatti tra un passo e l'altro (salto massimo misurato 0,002 px su tutte le coppie).
+- Clic su un passo per modificarlo (*Aggiorna passo*), ↑ ↓ per riordinare, ✕ per togliere. La sequenza resta salvata nel browser.
+- L'anteprima riproduce tutta la sequenza; *Solo movimento* mostra il movimento scelto nel catalogo.
+- Focale, ottica, scena e profondità valgono per tutta la sequenza. I fly-through dispongono i livelli in profondità, quindi possono essere solo il **primo** passo.
+
+**Continua dall'indicatore** (solo *Comp attiva*): se nella comp c'è già il rig Motion Studio (`MS_Camera`, `MS_Cam_Posizione`, `MS_Cam_Rotazione`), il nuovo movimento o la sequenza:
+- legge lo stato della camera nel punto dell'indicatore e riparte da lì;
+- toglie i keyframe del rig da quel punto in avanti e li sostituisce; quelli prima restano;
+- non ricrea la camera e non sposta i livelli.
+Se non trova il rig (o è a due nodi, o EffectCraft non permette di togliere keyframe), crea una camera nuova e lo scrive nel resoconto.
+
 ## 5. Catalogo (22 movimenti)
 
 ⚠︎ = usa zoom o profondità di campo. Se la sonda dice che EffectCraft non li supporta, si attiva il fallback descritto sopra.
