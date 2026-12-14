@@ -1,4 +1,4 @@
-// Motion Studio HTML — generato il 14/12/2026, 16:15:44
+// Motion Studio HTML — generato il 14/12/2026, 16:59:28
 // In EffectCraft: File > Scripts > Run Script File... e scegli questo file.
 (function(){
 
@@ -1112,12 +1112,12 @@ function msActiveComp() {
 function msEnsureComp(name, w, h, dur) {
     var c = msActiveComp();
     if (c) return c;
-    c = app.project.items.addComp(name || "Motion_Studio_Demo", w || 1920, h || 1080, 1.0, dur || 6, 30);
+    c = app.project.items.addComp(name || "Motion_Studio_Demo", w || 1080, h || 1920, 1.0, dur || 6, 30);
     try { c.openInViewer(); } catch (e) {}
     return c;
 }
 function msNewComp(name, w, h, dur) {
-    var c = app.project.items.addComp(name, w || 1920, h || 1080, 1.0, dur || 6, 30);
+    var c = app.project.items.addComp(name, w || 1080, h || 1920, 1.0, dur || 6, 30);
     return c;
 }
 function msSel(comp, fallbackAll) {
@@ -2728,6 +2728,7 @@ function MSFX_APPLY(comp, layer, name, opts) {
         if (a instanceof Array) { for (var z = 0; z < a.length; z++) if (Math.abs(a[z] - b[z]) > 1e-3) return false; return true; }
         return Math.abs(a - b) <= 1e-3;
     }
+    var TOL = { pos: 0.25, scl: 0.1, rot: 0.05, op: 0.25, blur: 0.1, skew: 0.05, fill: 0.002 };
     var GROUPS = [
         ["pos", "ADBE Text Position 3D", ["x", "y"]], ["scl", "ADBE Text Scale 3D", ["s", "sx", "sy"]],
         ["rot", "ADBE Text Rotation", ["r"]], ["op", "ADBE Text Opacity", ["o"]], ["blur", "ADBE Text Blur", ["b"]],
@@ -2756,13 +2757,12 @@ function MSFX_APPLY(comp, layer, name, opts) {
             var pr = null;
             try { pr = props.addProperty(used[k][1]); } catch (eP) { pr = null; }
             if (!pr) continue;
-            /* keyframe solo dove il valore cambia (piu' i due estremi) */
-            for (f = 0; f <= F; f++) {
-                var v = val(frs[f][i], used[k][0]);
-                var need = f === 0 || f === F ||
-                    !same(v, val(frs[f - 1][i], used[k][0])) || !same(v, val(frs[f + 1][i], used[k][0]));
-                if (need) { try { pr.setValueAtTime(t0 + f / fps, v); nk++; } catch (eK) {} }
-            }
+            /* keyframe ridotti: interpolazione lineare entro una tolleranza invisibile a ogni fotogramma */
+            var vs = [];
+            for (f = 0; f <= F; f++) vs.push(val(frs[f][i], used[k][0]));
+            var keep = msKeepKeys(vs, TOL[used[k][0]]);
+            for (f = 0; f <= F; f++) if (keep[f]) { try { pr.setValueAtTime(t0 + f / fps, vs[f]); nk++; } catch (eK) {} }
+            try { for (var kk = 1; kk <= pr.numKeys; kk++) pr.setInterpolationTypeAtKey(kk, KeyframeInterpolationType.LINEAR); } catch (eI) {}
             if (p.loop) { try { pr.expression = "loopOut('cycle')"; } catch (eL) {} }
         }
         made++;
@@ -2807,6 +2807,22 @@ function msAnchorGroupingProp(tp) {   // AE: matchName; EffectCraft: "More Optio
     }
     var mo = find(tp, ["ADBE Text More Options"], ["More Options"]);
     return find(mo, ["ADBE Text Anchor Point Option", "anchorGrouping"], ["Anchor Point Grouping"]);
+}
+function msKeepKeys(vals, tol) {
+    var n = vals.length, keep = [], st = [0, n - 1], i, a, b, k, e, w, worst, wi;
+    for (i = 0; i < n; i++) keep.push(i === 0 || i === n - 1);
+    if (!(tol > 0)) { for (i = 0; i < n; i++) keep[i] = true; return keep; }
+    while (st.length) {
+        b = st.pop(); a = st.pop(); worst = 0; wi = -1;
+        for (i = a + 1; i < b; i++) {
+            w = (i - a) / (b - a);
+            if (typeof vals[i] === "number") e = Math.abs(vals[a] + (vals[b] - vals[a]) * w - vals[i]);
+            else { e = 0; for (k = 0; k < vals[i].length; k++) e = Math.max(e, Math.abs(vals[a][k] + (vals[b][k] - vals[a][k]) * w - vals[i][k])); }
+            if (e > worst) { worst = e; wi = i; }
+        }
+        if (wi > 0 && worst > tol) { keep[wi] = true; st.push(a, wi, wi, b); }
+    }
+    return keep;
 }
 
 function MSCAM_LIB() {
@@ -2879,7 +2895,7 @@ function MSCAM_LIB() {
           dirs: ["Destra", "Sinistra"], scene: "base",
           d: "La camera scorre di lato: i piani vicini corrono più dei lontani (parallasse vera).",
           use: "Seguire un elenco, passare da un elemento all'altro",
-          f: function (u, c) { return { px: c.s * 300 * c.I * u }; } },
+          f: function (u, c) { return { px: c.s * 100 * c.I * u }; } },   // 9:16: il soggetto resta intero (300 px lo tagliava)
         { id: "pedestal", n: "Pedestal", cat: "Laterali & Verticali", dur: 3, cv: "morbida",
           dirs: ["Su", "Giù"], scene: "base",
           d: "Movimento verticale puro, nativo del 9:16: scopre il contenuto sopra o sotto.",
@@ -2895,7 +2911,7 @@ function MSCAM_LIB() {
           dirs: ["Destra", "Sinistra"], scene: "base",
           d: "Gira attorno al soggetto restando puntata su di lui (15–45° nel 9:16).",
           use: "Prodotto, logo, titolo 3D 'eroe'",
-          f: function (u, c) { return { ry: c.s * 30 * c.I * u }; } },
+          f: function (u, c) { return { ry: c.s * Math.min(45, 30 * c.I) * u }; } },   // max 45°: oltre, lo sfondo si vede di taglio
         { id: "orbit_hero", n: "Orbit lento 15°", cat: "Orbit & Crane", dur: 6, cv: "lin",
           dirs: ["Destra", "Sinistra"], scene: "base",
           d: "Orbita lenta e costante: il soggetto sembra un oggetto fisico nello spazio.",
@@ -2916,7 +2932,7 @@ function MSCAM_LIB() {
           dirs: ["Destra", "Sinistra"], scene: "base",
           d: "Rotazione orizzontale della camera sul posto: diverso dal truck, la prospettiva ruota.",
           use: "Seguire un movimento, passare tra due elementi affiancati",
-          f: function (u, c) { return { cry: c.s * 12 * c.I * u }; } },
+          f: function (u, c) { return { cry: c.s * 5 * c.I * u }; } },   // 9:16: 12° tagliava il titolo
 
         { id: "whip_tilt", n: "Whip Tilt", cat: "Whip & Impatto", dur: 0.33, cv: "picco",
           dirs: ["Su", "Giù"], scene: "base",
@@ -2930,9 +2946,9 @@ function MSCAM_LIB() {
           f: function (u, c) { return { px: c.s * c.W * 1.15 * c.I * u }; } },
         { id: "crash_zoom", n: "Crash Zoom", cat: "Whip & Impatto", dur: 0.4, cv: "snap",
           dirs: ["Dentro", "Fuori"], scene: "base", needs: "zoom",
-          d: "Zoom ottico violento (×2.2): niente parallasse, solo ingrandimento. Senza zoom → dolly.",
+          d: "Zoom ottico secco (×1.2 al 100%, il titolo resta intero nel 9:16; oltre il 100% taglia i bordi): niente parallasse. Senza zoom → dolly.",
           use: "Reazione, punchline, meme",
-          f: function (u, c) { return { zm: c.s > 0 ? 1 + 1.2 * c.I * u : 1 / (1 + 1.2 * c.I * u) }; } },
+          f: function (u, c) { return { zm: c.s > 0 ? 1 + 0.2 * c.I * u : 1 / (1 + 0.2 * c.I * u) }; } },
         { id: "roll", n: "Camera Roll", cat: "Whip & Impatto", dur: 0.8, cv: "snap",
           dirs: ["Orario", "Antiorario"], scene: "base",
           d: "Rotazione sull'asse ottico che si posa inclinata: energia, squilibrio voluto.",
@@ -3024,7 +3040,7 @@ function MSCAM_LIB() {
             return { layers: L, n: n };
         }
         /* scena base: sfondo, piani intermedi, soggetto, primo piano */
-        add({ t: "rect", nm: "MS_Sfondo", sx: W / 2, sy: H / 2, w: W * 2.6, h: H * 1.8, z: 1200, col: dark, r: 0, plane: "BG" });
+        add({ t: "rect", nm: "MS_Sfondo", sx: W / 2, sy: H / 2, w: W * 6, h: H * 5, z: 1200, col: dark, r: 0, plane: "BG" });   // copre whip, tilt, crane e orbit 45° fino al 200%
         add({ t: "ellipse", nm: "MS_Bagliore", sx: W * 0.5, sy: H * 0.36, w: W * 1.1, h: W * 1.1, z: 1200, col: A, o: 45, bl: 160, plane: "BG" });
         add({ t: "rect", nm: "MS_Griglia_1", sx: W * 0.22, sy: H * 0.24, w: W * 0.34, h: W * 0.34, z: 600, col: [0.16, 0.17, 0.22], r: 40, plane: "BG" });
         add({ t: "rect", nm: "MS_Griglia_2", sx: W * 0.8, sy: H * 0.72, w: W * 0.4, h: W * 0.52, z: 600, col: [0.16, 0.17, 0.22], r: 40, plane: "BG" });
@@ -3191,20 +3207,49 @@ function MSCAM_APPLY(comp, opts) {
         rig = cam.parent != null && cam.autoOrient === AutoOrientType.NO_AUTO_ORIENT;
     } catch (e9) { rig = false; }
     var props = [];
-    function bake(prop, fn) {
-        if (!prop) return false;
-        for (var q = 0; q < S.length; q++) { try { prop.setValueAtTime(t0 + q / fps, fn(S[q])); } catch (eB) { return false; } }
+    /* riduzione keyframe: tiene solo le chiavi necessarie perche' l'interpolazione lineare
+       resti entro "tol" dal valore calcolato a OGNI fotogramma (Douglas-Peucker) */
+    function msKeepKeys(vals, tol) {
+        var n = vals.length, keep = [], st = [0, n - 1], i, a, b, k, e, w, worst, wi;
+        for (i = 0; i < n; i++) keep.push(i === 0 || i === n - 1);
+        if (!(tol > 0)) { for (i = 0; i < n; i++) keep[i] = true; return keep; }
+        while (st.length) {
+            b = st.pop(); a = st.pop(); worst = 0; wi = -1;
+            for (i = a + 1; i < b; i++) {
+                w = (i - a) / (b - a);
+                if (typeof vals[i] === "number") e = Math.abs(vals[a] + (vals[b] - vals[a]) * w - vals[i]);
+                else { e = 0; for (k = 0; k < vals[i].length; k++) e = Math.max(e, Math.abs(vals[a][k] + (vals[b][k] - vals[a][k]) * w - vals[i][k])); }
+                if (e > worst) { worst = e; wi = i; }
+            }
+            if (wi > 0 && worst > tol) { keep[wi] = true; st.push(a, wi, wi, b); }
+        }
+        return keep;
+    }
+    var keysAll = 0, keysSet = 0;
+    function setKeys(prop, vals, tol) {
+        var keep = msKeepKeys(vals, tol);
+        for (var q = 0; q < vals.length; q++) {
+            keysAll++;
+            if (!keep[q]) continue;
+            try { prop.setValueAtTime(t0 + q / fps, vals[q]); keysSet++; } catch (eB) { return false; }
+        }
         props.push(prop); return true;
+    }
+    function bake(prop, fn, tol) {
+        if (!prop) return false;
+        var vals = [];
+        for (var q = 0; q < S.length; q++) vals.push(fn(S[q]));
+        return setKeys(prop, vals, tol == null ? 0.25 : tol);
     }
     if (rig) {
         rep.push("rig 2 null + camera 1 nodo");
         if (varies("px") || varies("py") || varies("pz"))
             bake(tp(pos, ["ADBE Position", "Position"]), function (s) { return [cx + s.px, cy + s.py, s.pz]; });
-        if (varies("rx")) bake(tp(rot, ["ADBE Rotate X", "X Rotation"]), function (s) { return s.rx; });
-        if (varies("ry")) bake(tp(rot, ["ADBE Rotate Y", "Y Rotation"]), function (s) { return s.ry; });
-        if (varies("rz")) bake(tp(rot, ["ADBE Rotate Z", "Rotation", "Z Rotation"]), function (s) { return s.rz; });
-        if (varies("crx")) bake(tp(cam, ["ADBE Rotate X", "X Rotation"]), function (s) { return s.crx; });
-        if (varies("cry")) bake(tp(cam, ["ADBE Rotate Y", "Y Rotation"]), function (s) { return s.cry; });
+        if (varies("rx")) bake(tp(rot, ["ADBE Rotate X", "X Rotation"]), function (s) { return s.rx; }, 0.02);
+        if (varies("ry")) bake(tp(rot, ["ADBE Rotate Y", "Y Rotation"]), function (s) { return s.ry; }, 0.02);
+        if (varies("rz")) bake(tp(rot, ["ADBE Rotate Z", "Rotation", "Z Rotation"]), function (s) { return s.rz; }, 0.02);
+        if (varies("crx")) bake(tp(cam, ["ADBE Rotate X", "X Rotation"]), function (s) { return s.crx; }, 0.02);
+        if (varies("cry")) bake(tp(cam, ["ADBE Rotate Y", "Y Rotation"]), function (s) { return s.cry; }, 0.02);
     } else {
         /* fallback: camera a due nodi, posizione e punto di interesse cotti in coordinate mondo */
         rep.push("fallback camera 2 nodi");
@@ -3227,7 +3272,7 @@ function MSCAM_APPLY(comp, opts) {
         bake(tp(cam, ["ADBE Point of Interest", "Point of Interest"]), function (s) {
             var f = rotv([0, 0, D], s.crx, s.cry, 0);       // direzione di sguardo con tilt/pan camera
             return world(s, [f[0], f[1], f[2] - D]); });
-        if (varies("rz")) bake(tp(cam, ["ADBE Rotate Z", "Rotation", "Z Rotation"]), function (s) { return s.rz; });
+        if (varies("rz")) bake(tp(cam, ["ADBE Rotate Z", "Rotation", "Z Rotation"]), function (s) { return s.rz; }, 0.02);
     }
     if (zoomOK && varies("zm")) bake(zprop, function (s) { return D * s.zm; });
     /* profondita' di campo */
@@ -3284,12 +3329,11 @@ function MSCAM_APPLY(comp, opts) {
                 if (f < 1) near = true; vals.push(base * f);
             }
             if (!near) continue;
-            var okO = true;
-            for (q2 = 0; q2 < S.length; q2++) { try { opP.setValueAtTime(t0 + q2 / fps, vals[q2]); } catch (eK) { okO = false; break; } }
-            if (okO) { props.push(opP); nearN++; }
+            if (setKeys(opP, vals, 0.5)) nearN++;
         }
     })();
     if (nearN) rep.push("dissolvenza vicino alla camera su " + nearN + " livelli");
+    if (keysAll) rep.push("keyframe " + keysSet + " invece di " + keysAll);
     /* chiavi lineari tra fotogrammi cotti: nessun easing doppio */
     for (i = 0; i < props.length; i++) {
         try { for (k = 1; k <= props[i].numKeys; k++) props[i].setInterpolationTypeAtKey(k, KeyframeInterpolationType.LINEAR); } catch (eI) {}

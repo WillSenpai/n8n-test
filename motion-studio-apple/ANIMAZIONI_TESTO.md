@@ -21,7 +21,7 @@ Nuovo file `textfx.js`, in JavaScript **ES3**, lo stesso dialetto dello scriptin
   - posizione, scala, scala X e scala Y, rotazione, opacità, blur, skew e colore;
   - le distanze in **em** (multipli del corpo del font), così valgono a qualunque risoluzione.
 - L'**anteprima** Canvas disegna esattamente quello stato.
-- `MSFX_APPLY()` crea in **EffectCraft** un animatore per unità, con un selettore quadrato che copre solo quell'unità. Poi "cuoce" lo stesso stato in keyframe, uno per fotogramma, solo dove il valore cambia. L'anteprima e il risultato coincidono per costruzione.
+- `MSFX_APPLY()` crea in **EffectCraft** un animatore per unità, con un selettore quadrato che copre solo quell'unità. Poi "cuoce" lo stesso stato in keyframe: calcolato a ogni fotogramma, poi ridotto alle sole chiavi necessarie (interpolazione lineare entro 0,25 px / 0,05° / 0,25% di opacità dal valore esatto). L'anteprima e il risultato coincidono per costruzione.
 - Preset ciclici: un periodo di keyframe più `loopOut('cycle')`.
 - Preset a testo sorgente (Scramble, Macchina da Scrivere, Conto alla Rovescia): keyframe del testo, come prima.
 - Effetti di livello: Glow (`addDeepGlow` del bundle), Turbulent Displace con evoluzione animata, maschera rettangolare per i reveal.

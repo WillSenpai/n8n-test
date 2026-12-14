@@ -48,7 +48,7 @@ MS_Cam_Posizione (null 3D)   ← dolly, truck, pedestal: spostamento px / py / p
 
 - **D = zoom = focale / 36 mm × larghezza comp**. Con larghezza 1080: 24 mm = 720, 35 mm = 1050, 50 mm = 1500.
 - Lo zoom della camera coincide con la distanza dal soggetto, quindi il piano Z = 0 resta in scala 1:1.
-- I keyframe sono **cotti fotogramma per fotogramma**, con interpolazione lineare. La curva scelta è già nei valori, quindi non c'è easing doppio.
+- I keyframe vengono calcolati a ogni fotogramma e poi **ridotti**: restano solo quelli necessari perché l'interpolazione lineare resti entro 0,25 px e 0,02° dal valore esatto a ogni fotogramma (in media −75% di keyframe). La curva scelta è già nei valori, quindi non c'è easing doppio.
 - Si muove solo ciò che cambia. Un dolly crea chiavi solo sulla posizione del null.
 - **Fallback automatico**: se EffectCraft rifiuta la camera a un nodo o la camera figlia di un null, i null vengono rimossi e la camera torna a due nodi. In quel caso posizione e punto di interesse vengono cotti in coordinate mondo.
 - **Senza zoom modificabile**: Crash Zoom e Dolly Zoom diventano un dolly equivalente, cioè con la stessa scala sul soggetto.
@@ -125,7 +125,7 @@ MS_Cam_Posizione (null 3D)   ← dolly, truck, pedestal: spostamento px / py / p
 |---|---|---|---|---|---|
 | Whip Tilt | 330 ms | Picco | Su / Giù | Frustata verticale fuori campo in un terzo di secondo: con motion blur è una transizione. | Transizione tra due scene in 9:16, cambio argomento |
 | Whip Pan | 330 ms | Picco | Destra / Sinistra | Frustata orizzontale fuori campo: la transizione 'swish' classica. | Transizione, prima/dopo, lista di esempi |
-| Crash Zoom ⚠︎ | 400 ms | Snap | Dentro / Fuori | Zoom ottico violento (×2.2): niente parallasse, solo ingrandimento. Senza zoom → dolly. | Reazione, punchline, meme |
+| Crash Zoom ⚠︎ | 400 ms | Snap | Dentro / Fuori | Zoom ottico secco (×1.2 al 100%, il titolo resta intero nel 9:16; oltre il 100% taglia i bordi): niente parallasse. Senza zoom → dolly. | Reazione, punchline, meme |
 | Camera Roll | 800 ms | Snap | Orario / Antiorario | Rotazione sull'asse ottico che si posa inclinata: energia, squilibrio voluto. | Drop musicale, errore/ironia, gaming |
 
 **Fly-Through**
@@ -169,3 +169,11 @@ MS_Cam_Posizione (null 3D)   ← dolly, truck, pedestal: spostamento px / py / p
 - Coreografia su timeline (più movimenti in sequenza con blending), sync sui beat della sezione Beat, regola di moderazione (non più di un movimento forte ogni N secondi).
 - Migrare la sezione Parallasse sul nuovo rig.
 - Esportare il catalogo come JSON + Markdown (anche come "skill").
+
+## Aggiornamento dopo il collaudo in EffectCraft 0.26
+
+- **Formato:** le comp nuove create da Motion Studio usano il formato scelto in alto ("Nuove comp", 9:16 di default). Con una comp attiva si usa quella.
+- **Ampiezze per il 9:16** (al 100%): Truck 100 px (era 300), Pan 5° (era 12°), Crash Zoom ×1.2 (era ×2.2), Orbit al massimo 45° anche al 200%. Il titolo resta intero in tutti i movimenti, tranne Whip e Fly-Through, che lo portano fuori quadro per natura.
+- **Sfondo** della scena demo: 6 × 5 volte lo schermo, nessuna zona scoperta in tutti i movimenti fino al 200% (controllo a pixel).
+- **Keyframe ridotti** (vedi sopra) anche nel motore testo, con interpolazione lineare esplicita; il collaudo ora controlla i valori a ogni fotogramma.
+- **Fly-Through:** i livelli vicini alla camera sfumano come nella preview.
