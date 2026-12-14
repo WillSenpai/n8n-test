@@ -1,4 +1,4 @@
-// Motion Studio HTML — generato il 14/12/2026, 16:05:10
+// Motion Studio HTML — generato il 14/12/2026, 16:15:44
 // In EffectCraft: File > Scripts > Run Script File... e scegli questo file.
 (function(){
 
@@ -2713,7 +2713,7 @@ function MSFX_APPLY(comp, layer, name, opts) {
     /* ancoraggio per parola/riga: scala e rotazione agiscono sull'unita' intera,
        come nella preview (per i caratteri resta il default: base del carattere) */
     if (basedOn !== 1) {
-        try { tp.property("ADBE Text More Options").property("ADBE Text Anchor Point Option").setValue(basedOn === 3 ? 2 : 3); } catch (eG0) {}
+        try { msAnchorGroupingProp(tp).setValue(basedOn === 3 ? 2 : 3); } catch (eG0) {}
     }
     function changes(ui, key) { for (var q = 0; q <= F; q++) if (Math.abs(frs[q][ui][key] - B[key]) > 1e-4) return true; return false; }
     function val(st, key) {
@@ -2791,6 +2791,22 @@ function MSFX_APPLY(comp, layer, name, opts) {
         } catch (eM) {}
     }
     return { preset: p.n, method: "per-unit", animators: made, keys: nk };
+}
+function msAnchorGroupingProp(tp) {   // AE: matchName; EffectCraft: "More Options" > "Anchor Point Grouping" (anchorGrouping)
+    function find(g, mns, nms) {
+        if (!g) return null;
+        var i, p, n = 0;
+        for (i = 0; i < mns.length; i++) { try { p = g.property(mns[i]); if (p) return p; } catch (e) {} }
+        for (i = 0; i < nms.length; i++) { try { p = g.property(nms[i]); if (p) return p; } catch (e1) {} }
+        try { n = g.numProperties; } catch (e2) { n = 0; }
+        for (i = 1; i <= n; i++) {
+            try { p = g.property(i); var j; for (j = 0; j < mns.length; j++) if (p.matchName === mns[j]) return p;
+                  for (j = 0; j < nms.length; j++) if (p.name === nms[j]) return p; } catch (e3) {}
+        }
+        return null;
+    }
+    var mo = find(tp, ["ADBE Text More Options"], ["More Options"]);
+    return find(mo, ["ADBE Text Anchor Point Option", "anchorGrouping"], ["Anchor Point Grouping"]);
 }
 
 function MSCAM_LIB() {
@@ -3395,7 +3411,7 @@ function MSTEST_BATCH(kind, names, opts) {
         try { anims = tp.property("ADBE Text Animators"); na = anims.numProperties; } catch (eN) { errs.push("animatori illeggibili: " + eN); }
         if (res && na !== res.animators) errs.push("animatori letti " + na + ", creati " + res.animators);
         if (basedOn !== 1) {
-            try { var ao = tp.property("ADBE Text More Options").property("ADBE Text Anchor Point Option").value;
+            try { var ao = msAnchorGroupingProp(tp).value;
                 if (ao !== (basedOn === 3 ? 2 : 3)) errs.push("raggruppamento ancoraggio letto " + ao + " atteso " + (basedOn === 3 ? 2 : 3));
             } catch (eG) { warns.push("raggruppamento ancoraggio non leggibile (scala/rotazione per parola potrebbero ruotare sul carattere)"); }
         }
@@ -3651,7 +3667,7 @@ function MSTXT_PROBE(folder) {
 
 var __builders={buildTemplate01:buildTemplate01,buildTemplate02:buildTemplate02,buildTemplate03:buildTemplate03,buildTemplate04:buildTemplate04,buildTemplate05:buildTemplate05};
 var __r;
-try{ __r=(function(){ return MSTEST_BATCH("camera",["fly_through","fly_words"],{frames:true,keep:true}); })();
+try{ __r=(function(){ return MSTEST_BATCH("testo",["Zoom Parole","Zoom Blur","Blur In","Capovolta Parole"],{frames:true,keep:true}); })();
 }catch(err){ __r='ERRORE: '+err; try{alert('Motion Studio errore: '+err);}catch(e2){} }
 return __r;
 })();
