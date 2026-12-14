@@ -1,0 +1,18 @@
+# Esito collaudo in EffectCraft 0.26 (Linux)
+
+| Giro | Contenuto | Esito |
+|---|---|---|
+| 1 | 69 preset testo + 4 combinazioni + 22 movimenti camera + sonda 3D | 96 OK, 0 KO; proiezione camera = preview (max 0,06 px); 270 PNG |
+| 2 | Sonda testo, Fly-Through, preset per parola | Raggruppamento ancoraggio trovato per nome; Fly-Through = preview |
+| 3 | 23 preset per parola/riga con raggruppamento corretto | 23 OK, 0 KO, 0 avvisi; parole scalate/ruotate come blocco |
+
+Correzioni nate dal collaudo:
+- `escape()` assente in EffectCraft → codifica propria nel collaudo.
+- Fly-Through: dissolvenza dei livelli vicino alla camera cotta in opacità (come la preview).
+- Testo: "More Options" > "Anchor Point Grouping" (`anchorGrouping`) cercato anche per nome.
+- Lotti camera da 2: EffectCraft chiude la richiesta di controllo dopo 60 s.
+
+Dopo il giro 3 (da verificare con il giro 4, collaudo completo):
+- formato delle comp nuove selezionabile, 9:16 di default;
+- ampiezze per il 9:16 (Truck 100 px, Pan 5°, Crash Zoom ×1.2, Orbit max 45°) e sfondo 6×5 schermi;
+- keyframe ridotti con interpolazione lineare (camera −75%, testo ≈ −38%), controllati a ogni fotogramma.
