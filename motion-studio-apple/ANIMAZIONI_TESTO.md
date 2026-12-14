@@ -114,3 +114,29 @@ Nell'app i preset della playlist hanno il numero del video (es. `#14`) e c'è un
 | 64 | Come aggiungere un VIDEO NEL TESTO in After Effects / Video nel testo | ➖ Video dentro il testo: compositing con footage |
 ✅ 46 video coperti, di cui 4 approssimati. Diversi video coprono la stessa animazione, quindi i preset nuovi sono 41.
 ➖ 18 video non coperti: sono raccolte già coperte da altri preset, richiedono 3D/plugin o compositing con video, oppure non sono animazioni di testo. Il motivo è indicato per ognuno.
+
+## 4. Personalizzazioni (aggiornamento)
+
+Nella sezione Testo, sotto l'anteprima, c'è il pannello **Personalizza**. Ogni opzione passa dal motore condiviso: vale nell'anteprima grande, nelle mini-anteprime e nello script per EffectCraft.
+
+| Opzione | Cosa fa | Limiti |
+|---|---|---|
+| **Intensità** (0–200%) | Moltiplica spostamenti, rotazioni, blur, skew e variazioni di scala. A 0% resta solo la dissolvenza. | – |
+| **Ritardo tra unità** (0–300 ms, oppure Auto) | Tempo tra una lettera/parola e la successiva. Auto usa il valore del preset. | – |
+| **Provenienza** (Preset, ← Sx, Dx →, ↓ Alto, ↑ Basso) | Ruota la direzione di arrivo del preset; anche i percorsi curvi (es. Su Tracciato) ruotano. | Disattivata per i preset senza spostamento direzionale (fade, zoom, flicker, loop…). |
+| **Ordine** (Preset, Inizio, Fine, Centro, Lati, Casuale) | Ordine in cui partono le unità. Con Casuale compare "Nuovo ordine casuale" (cambia il seme). | – |
+| **Easing** (Del preset, Morbida, Morbida forte, Esponenziale, Ease in-out, Accelera, Lineare, Back, Elastica, Rimbalzo) | Sostituisce la curva principale del preset. | Non cambia i preset con curva propria: Flicker, Neon, Mosso, Salto Dinamico, loop. |
+| **Modalità** (Entrata, Uscita, Entrata + Uscita, con pausa 0–4 s) | L'uscita è l'entrata al contrario: parte dal testo fermo e lo porta via con lo stesso ordine. | Non per i loop, i preset a testo sorgente e Fade In e Out. |
+| **Colore testo** | Imposta il colore del layer in EffectCraft e nell'anteprima. | – |
+| **Colore accento** | Colore d'arrivo di Colore Accento, Evidenzia Giallo e Neon. | Attivo solo su quei preset. |
+
+Quando un'opzione non si applica al preset selezionato, il controllo è disattivato e sotto compare una nota che lo spiega.
+
+**Verifica:** 69 preset × 28 combinazioni di opzioni = **1.932 esecuzioni** dello script EffectCraft su progetto simulato, **0 problemi**. Ho controllato che:
+- l'entrata finisca a riposo;
+- l'uscita parta da riposo;
+- con Entrata + Uscita il testo sia fermo a metà;
+- i loop si chiudano;
+- il colore venga applicato al layer.
+
+Il motore è ancora ES3 valido. Il file .jsx scaricato dal pulsante Applica contiene le opzioni ed è sintatticamente valido. Resta da provare dentro EffectCraft vero.
