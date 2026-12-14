@@ -1,4 +1,4 @@
-// Motion Studio HTML — generato il 14/12/2026, 15:43:18
+// Motion Studio HTML — generato il 14/12/2026, 16:05:10
 // In EffectCraft: File > Scripts > Run Script File... e scegli questo file.
 (function(){
 
@@ -3234,6 +3234,46 @@ function MSCAM_APPLY(comp, opts) {
         for (i = 0; i < layers.length; i++) { try { layers[i].motionBlur = true; } catch (eL) { mbOK = false; } }
         rep.push(mbOK ? "motion blur" : "motion blur non disponibile");
     }
+    /* dissolvenza vicino alla camera, identica alla preview: opacita' = base * clamp((qz-40)/220) */
+    var nearN = 0;
+    (function () {
+        var r = Math.PI / 180;
+        function rz(v, a, b, c, inv) {   // X poi Y poi Z; inv: Z^-1, Y^-1, X^-1
+            var x = v[0], y = v[1], z = v[2], k, cs, sn, t, ord = inv ? [2, 1, 0] : [0, 1, 2], ang = [a, b, c];
+            for (k = 0; k < 3; k++) {
+                var ax = ord[k], g = (inv ? -1 : 1) * ang[ax] * r; cs = Math.cos(g); sn = Math.sin(g);
+                if (ax === 0) { t = y * cs - z * sn; z = y * sn + z * cs; y = t; }
+                else if (ax === 1) { t = x * cs + z * sn; z = -x * sn + z * cs; x = t; }
+                else { t = x * cs - y * sn; y = x * sn + y * cs; x = t; }
+            }
+            return [x, y, z];
+        }
+        function qz(s, P) {
+            var c0 = rz([0, 0, -D], s.rx, s.ry, s.rz, false);
+            var q = [P[0] - (cx + s.px + c0[0]), P[1] - (cy + s.py + c0[1]), P[2] - (s.pz + c0[2])];
+            q = rz(q, s.rx, s.ry, s.rz, true); q = rz(q, s.crx, s.cry, 0, true);
+            return q[2];
+        }
+        for (var li = 0; li < layers.length; li++) {
+            var Ly = layers[li], P = null, base = 100, opP = null;
+            try { opP = tp(Ly, ["ADBE Opacity", "Opacity"]); } catch (eO) { opP = null; }
+            if (!opP) continue;
+            try { if (opP.numKeys > 0) continue; base = opP.value; } catch (eV) { continue; }
+            if (sc && sc.layers[li]) { var e = sc.layers[li]; P = [e.x, e.y, e.z]; }
+            else { try { P = tp(Ly, ["ADBE Position", "Position"]).value; if (P.length < 3) P = [P[0], P[1], 0]; } catch (eP) { P = null; } }
+            if (!P) continue;
+            var vals = [], near = false;
+            for (var q2 = 0; q2 < S.length; q2++) {
+                var z = qz(S[q2], P), f = Math.max(0, Math.min(1, (z - 40) / 220));
+                if (f < 1) near = true; vals.push(base * f);
+            }
+            if (!near) continue;
+            var okO = true;
+            for (q2 = 0; q2 < S.length; q2++) { try { opP.setValueAtTime(t0 + q2 / fps, vals[q2]); } catch (eK) { okO = false; break; } }
+            if (okO) { props.push(opP); nearN++; }
+        }
+    })();
+    if (nearN) rep.push("dissolvenza vicino alla camera su " + nearN + " livelli");
     /* chiavi lineari tra fotogrammi cotti: nessun easing doppio */
     for (i = 0; i < props.length; i++) {
         try { for (k = 1; k <= props[i].numKeys; k++) props[i].setInterpolationTypeAtKey(k, KeyframeInterpolationType.LINEAR); } catch (eI) {}
@@ -3388,6 +3428,7 @@ function MSTEST_BATCH(kind, names, opts) {
             for (var q = 1; q <= props.numProperties; q++) {
                 var pr = props.property(q), mn = "";
                 try { mn = pr.matchName; } catch (eM) {}
+                if (mn === "ADBE Text Skew Axis") continue;   // aggiunta da EffectCraft insieme a Skew, resta a 0
                 if (val(B, mn) === null) { warns.push("proprieta' sconosciuta " + mn); continue; }
                 var nk = 0; try { nk = pr.numKeys; } catch (eK) {}
                 if (!nk) { noKeys++; continue; }
@@ -3546,12 +3587,71 @@ function MSTEST_BATCH(kind, names, opts) {
                (pngErr ? " erroreSalvataggioPNG=" + pngErr : "");
     var body = head + "\n" + R.join("\n");
     if (dir) { try { var rf = new File(dirPath + "/rapporto.txt"); rf.open("a"); rf.write(body + "\n"); rf.close(); } catch (eW) {} }
-    return "MSTEST1|" + escape(body) + "|END";
+    if (o.raw) return body;
+    /* codifica compatibile con unescape() di JavaScript: EffectCraft non ha escape() */
+    var enc = "", HX = "0123456789ABCDEF";
+    for (var ch = 0; ch < body.length; ch++) {
+        var cc = body.charCodeAt(ch), c1 = body.charAt(ch);
+        if ((cc >= 48 && cc <= 57) || (cc >= 65 && cc <= 90) || (cc >= 97 && cc <= 122) || "@*_+-./".indexOf(c1) >= 0) enc += c1;
+        else if (cc < 256) enc += "%" + HX.charAt(cc >> 4) + HX.charAt(cc & 15);
+        else enc += "%u" + HX.charAt((cc >> 12) & 15) + HX.charAt((cc >> 8) & 15) + HX.charAt((cc >> 4) & 15) + HX.charAt(cc & 15);
+    }
+    return "MSTEST1|" + enc + "|END";
+}
+function MSTXT_PROBE(folder) {
+    var R = [], dir = null, dirPath = "";
+    function tryDir(pth) { try { var f = new Folder(pth); if (!f.exists) f.create(); var t = new File(pth + "/_w.txt"); if (t.open("w")) { t.write("x"); t.close(); t.remove(); dir = f; dirPath = pth; } } catch (e) {} }
+    if (folder) tryDir(folder);
+    try { if (!dir && app.project.file) tryDir(app.project.file.parent.fsName + "/MotionStudio_Collaudo"); } catch (e0) {}
+    try { if (!dir) tryDir(Folder.myDocuments.fsName + "/MotionStudio_Collaudo"); } catch (e1) {}
+    function list(grp, pre, depth) {
+        if (!grp || depth > 2) return;
+        var n = 0; try { n = grp.numProperties; } catch (e) { return; }
+        for (var i = 1; i <= n; i++) {
+            var p = grp.property(i), nm = "", mn = "", v = "";
+            try { nm = p.name; } catch (e2) {} try { mn = p.matchName; } catch (e3) {}
+            try { v = String(p.value); } catch (e4) { v = "-"; }
+            if (mn === "ADBE Text Animators") { R.push(pre + nm + " [" + mn + "] (salto)"); continue; }
+            R.push(pre + nm + " [" + mn + "] = " + v);
+            try { if (p.numProperties) list(p, pre + "  ", depth + 1); } catch (e5) {}
+        }
+    }
+    var comp = app.project.items.addComp("MST_SondaTesto", 1080, 1920, 1, 3, 30);
+    var bg = msRect(comp, "BG", 540, 960, 1080, 1920, 0, [0.04, 0.04, 0.07], null, 0);
+    function mk(tag, grpVal, how) {
+        var L = msText(comp, "Motion Studio", 540, 960, 120, [1, 1, 1], true);
+        L.name = "T_" + tag;
+        var tp = L.property("ADBE Text Properties"), res = tag + ": ";
+        if (tag === "nessuno") { R.push("--- proprieta' del testo ---"); list(tp, "  ", 0); }
+        var anim = tp.property("ADBE Text Animators").addProperty("ADBE Text Animator");
+        var sc = anim.property("ADBE Text Animator Properties").addProperty("ADBE Text Scale 3D");
+        sc.setValue([40, 40, 100]);
+        var rg = anim.property("ADBE Text Selectors").addProperty("ADBE Text Selector");
+        try { rg.property("advanced").property("basedOn").setValue(3); } catch (eB) { res += "basedOn KO " + eB + "; "; }
+        try { rg.property("ADBE Text Percent Start").setValue(0); rg.property("ADBE Text Percent End").setValue(50); } catch (eR) {}
+        if (how) { try { res += how(tp, L) + "; "; } catch (eH) { res += "errore " + eH + "; "; } }
+        try { var ro = tp.property("ADBE Text More Options").property("ADBE Text Anchor Point Option"); res += "letto=" + ro.value; } catch (eL) { res += "lettura KO: " + eL; }
+        R.push(res);
+        for (var j = 1; j <= comp.numLayers; j++) { var o = comp.layer(j); if (o !== L && o !== bg) o.enabled = false; }
+        L.enabled = true;
+        if (dir) { try { comp.saveFrameToPng(0, new File(dirPath + "/sonda_testo_" + tag + ".png")); R.push("  png ok"); } catch (eP) { R.push("  png KO " + eP); } }
+        L.enabled = false;
+    }
+    mk("nessuno", 0, null);
+    mk("matchname_parola", 2, function (tp) { tp.property("ADBE Text More Options").property("ADBE Text Anchor Point Option").setValue(2); return "set ADBE Text Anchor Point Option=2"; });
+    mk("nome_parola", 2, function (tp) { var mo = tp.property("More Options") || tp.property("ADBE Text More Options"); mo.property("Anchor Point Grouping").setValue(2); return "set Anchor Point Grouping=2"; });
+    mk("tutto", 4, function (tp) { tp.property("ADBE Text More Options").property("ADBE Text Anchor Point Option").setValue(4); return "set =4"; });
+    /* metodo alternativo: textDocument / attributi del livello */
+    try { var L2 = comp.layer("T_nessuno"); var td = L2.property("ADBE Text Properties").property("ADBE Text Document").value; var ks = []; for (var k in td) ks.push(k); R.push("TextDocument: " + ks.join(",")); } catch (eT) { R.push("TextDocument illeggibile " + eT); }
+    try { var r0 = comp.layer("T_nessuno").sourceRectAtTime(0, false); R.push("sourceRectAtTime ok " + Math.round(r0.width) + "x" + Math.round(r0.height)); } catch (eS) { R.push("sourceRectAtTime KO " + eS); }
+    var body = "SONDA TESTO cartella=" + dirPath + "\n" + R.join("\n");
+    if (dir) { try { var rf = new File(dirPath + "/rapporto.txt"); rf.open("a"); rf.write(body + "\n"); rf.close(); } catch (eW) {} }
+    return body;
 }
 
 var __builders={buildTemplate01:buildTemplate01,buildTemplate02:buildTemplate02,buildTemplate03:buildTemplate03,buildTemplate04:buildTemplate04,buildTemplate05:buildTemplate05};
 var __r;
-try{ __r=(function(){ return MSTEST_BATCH("camera",["pedestal","parallax_drift","orbit"],{"frames":true,"keep":true}); })();
+try{ __r=(function(){ return MSTEST_BATCH("camera",["hook_punch","truck","pedestal"],{"frames":true,"keep":true}); })();
 }catch(err){ __r='ERRORE: '+err; try{alert('Motion Studio errore: '+err);}catch(e2){} }
 return __r;
 })();

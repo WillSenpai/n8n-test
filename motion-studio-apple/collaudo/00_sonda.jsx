@@ -1,4 +1,4 @@
-// Motion Studio HTML — generato il 14/12/2026, 15:43:18
+// Motion Studio HTML — generato il 14/12/2026, 16:05:10
 // In EffectCraft: File > Scripts > Run Script File... e scegli questo file.
 (function(){
 
@@ -3234,6 +3234,46 @@ function MSCAM_APPLY(comp, opts) {
         for (i = 0; i < layers.length; i++) { try { layers[i].motionBlur = true; } catch (eL) { mbOK = false; } }
         rep.push(mbOK ? "motion blur" : "motion blur non disponibile");
     }
+    /* dissolvenza vicino alla camera, identica alla preview: opacita' = base * clamp((qz-40)/220) */
+    var nearN = 0;
+    (function () {
+        var r = Math.PI / 180;
+        function rz(v, a, b, c, inv) {   // X poi Y poi Z; inv: Z^-1, Y^-1, X^-1
+            var x = v[0], y = v[1], z = v[2], k, cs, sn, t, ord = inv ? [2, 1, 0] : [0, 1, 2], ang = [a, b, c];
+            for (k = 0; k < 3; k++) {
+                var ax = ord[k], g = (inv ? -1 : 1) * ang[ax] * r; cs = Math.cos(g); sn = Math.sin(g);
+                if (ax === 0) { t = y * cs - z * sn; z = y * sn + z * cs; y = t; }
+                else if (ax === 1) { t = x * cs + z * sn; z = -x * sn + z * cs; x = t; }
+                else { t = x * cs - y * sn; y = x * sn + y * cs; x = t; }
+            }
+            return [x, y, z];
+        }
+        function qz(s, P) {
+            var c0 = rz([0, 0, -D], s.rx, s.ry, s.rz, false);
+            var q = [P[0] - (cx + s.px + c0[0]), P[1] - (cy + s.py + c0[1]), P[2] - (s.pz + c0[2])];
+            q = rz(q, s.rx, s.ry, s.rz, true); q = rz(q, s.crx, s.cry, 0, true);
+            return q[2];
+        }
+        for (var li = 0; li < layers.length; li++) {
+            var Ly = layers[li], P = null, base = 100, opP = null;
+            try { opP = tp(Ly, ["ADBE Opacity", "Opacity"]); } catch (eO) { opP = null; }
+            if (!opP) continue;
+            try { if (opP.numKeys > 0) continue; base = opP.value; } catch (eV) { continue; }
+            if (sc && sc.layers[li]) { var e = sc.layers[li]; P = [e.x, e.y, e.z]; }
+            else { try { P = tp(Ly, ["ADBE Position", "Position"]).value; if (P.length < 3) P = [P[0], P[1], 0]; } catch (eP) { P = null; } }
+            if (!P) continue;
+            var vals = [], near = false;
+            for (var q2 = 0; q2 < S.length; q2++) {
+                var z = qz(S[q2], P), f = Math.max(0, Math.min(1, (z - 40) / 220));
+                if (f < 1) near = true; vals.push(base * f);
+            }
+            if (!near) continue;
+            var okO = true;
+            for (q2 = 0; q2 < S.length; q2++) { try { opP.setValueAtTime(t0 + q2 / fps, vals[q2]); } catch (eK) { okO = false; break; } }
+            if (okO) { props.push(opP); nearN++; }
+        }
+    })();
+    if (nearN) rep.push("dissolvenza vicino alla camera su " + nearN + " livelli");
     /* chiavi lineari tra fotogrammi cotti: nessun easing doppio */
     for (i = 0; i < props.length; i++) {
         try { for (k = 1; k <= props[i].numKeys; k++) props[i].setInterpolationTypeAtKey(k, KeyframeInterpolationType.LINEAR); } catch (eI) {}
