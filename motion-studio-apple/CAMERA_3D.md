@@ -57,7 +57,7 @@ MS_Cam_Posizione (null 3D)   ← dolly, truck, pedestal: spostamento px / py / p
 
 ## 3. Scene
 
-- **Demo 9:16**: crea una comp nuova 1080×1920 con i layer già disposti per profondità:
+- **Demo 9:16** (opzionale): crea una comp nuova 1080×1920 con i layer già disposti per profondità:
   - sfondo e bagliore a Z +1200;
   - piani a +600;
   - card a +220;
@@ -65,7 +65,7 @@ MS_Cam_Posizione (null 3D)   ← dolly, truck, pedestal: spostamento px / py / p
   - bokeh in primo piano a −350.
 
   Ogni elemento è **compensato** ((D+z)/D in scala e posizione), quindi a camera ferma l'inquadratura è identica e in movimento ogni piano ha la sua parallasse. Fly-Through crea 4 schermate distanziate di 900 px. Fly-Through sulle parole crea un piano per ogni parola del testo.
-- **Layer selezionati**: applica il rig alla comp attiva.
+- **Comp attiva** (predefinita): applica il rig alla comp aperta in EffectCraft, sui layer selezionati o su tutti se non ne selezioni, a partire dall'indicatore del tempo. Se non c'è una comp aperta, ripiega sulla demo. Riapplicando, il rig precedente (MS_Camera, MS_Cam_Posizione, MS_Cam_Rotazione) viene sostituito senza compensare due volte i layer.
   - Con **Profondità automatica** i layer vengono distribuiti in Z, dal più alto nella pila (vicino, −350) al più basso (+1200). Per i fly-through il passo è 900 px.
   - I layer vengono compensati, quindi il frame iniziale non cambia.
   - Con "No, lascia Z" i layer già 3D restano dove sono.
